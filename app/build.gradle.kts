@@ -87,8 +87,8 @@ android {
         applicationId = "com.paopao.paolink"
         minSdk = 16
         targetSdk = 36
-        versionCode = 15
-        versionName = "1.0.14"
+        versionCode = 22
+        versionName = "1.0.21"
         setProperty("archivesBaseName", "${applicationId}_${versionName}")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -281,6 +281,9 @@ dependencies {
     //   缺这个依赖会在 SDK 首次访问 Peer 库时抛 NoClassDefFoundError，使 init/广播链路中断。
     //   2.4.3 与已验证的旧 poc 工程一致，且本机 Gradle 缓存已有（可离线构建）。
     implementation("androidx.room:room-runtime:2.4.3")
+
+    // 加入别的应用已开着的麦克风会话（SharedMic）要调隐藏的 AudioRecord.Builder.setSessionId；本机 Gradle 缓存已有
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 
     // Conscrypt (Flavor specific: 2.6.1 for Playstore 16KB alignment; 2.5.3 for Github minSdk 16)
     "playstoreImplementation"("org.conscrypt:conscrypt-android:2.6.1")

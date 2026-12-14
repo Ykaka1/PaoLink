@@ -95,6 +95,7 @@ object CarMic {
         private var gain: MicGain? = null
         private val reference = ShortArray(rate / 50)
         private var clock: CaptureClock? = null
+        private val gate = EchoGate(rate, rate / 50)
 
         fun run() {
             open()
@@ -137,7 +138,10 @@ object CarMic {
                             filled = 0
                         }
                     }
-                    level.report(gain)?.let { Log.i(TAG, it) }
+                    level.report(gain)?.let { message ->
+                        Log.i(TAG, message)
+                        gate.summary()?.let { Log.i(TAG, it) }
+                    }
                 }
             } finally {
                 runCatching { current.stop() }
@@ -166,20 +170,41 @@ object CarMic {
             val currentGain = gain ?: return
             currentGain.preamplify(frame)
             val canceller = echo
+            var farEnd = false
             if (canceller != null && frameEndNs != null) {
                 CallPlayback.read(reference, frameEndNs + ECHO_LEAD_NS)
+                gate.before(frame, reference)
                 if (!canceller.process(frame, reference)) {
                     canceller.close()
                     echo = null
                 }
+                farEnd = gate.after(frame)
             }
-            currentGain.process(frame)
+            currentGain.process(frame, hold = farEnd)
+            if (echo != null) gate.apply(frame)
         }
 
-        /** 先普通麦克风双声道（零跑上唯一稳的组合），再单声道，最后才是 SDK 原来的音源。 */
+        /**
+         * 先普通麦克风双声道（零跑上唯一稳的组合）；被别的应用（容器里高德/百度唤醒词）占着就加入它那一路，
+         * 再试单声道，最后才是 SDK 原来的音源（零跑上录出来是 0）。
+         */
         private fun open() {
+            recorder = create(MediaRecorder.AudioSource.MIC, 2)
+            if (recorder != null) {
+                captureChannels = 2
+                return
+            }
+            val stereo = AudioFormat.CHANNEL_IN_STEREO
+            val min = AudioRecord.getMinBufferSize(rate, stereo, AudioFormat.ENCODING_PCM_16BIT)
+            recorder = SharedMic.open(
+                MediaRecorder.AudioSource.MIC, rate, stereo,
+                maxOf(min * 2, rate / 50 * 2 * 2 * 4), TAG,
+            )
+            if (recorder != null) {
+                captureChannels = 2
+                return
+            }
             val attempts = listOf(
-                MediaRecorder.AudioSource.MIC to 2,
                 MediaRecorder.AudioSource.MIC to 1,
                 sdk.source to 1,
             ).distinct()
@@ -187,6 +212,7 @@ object CarMic {
                 recorder = create(source, channels)
                 if (recorder != null) {
                     captureChannels = channels
+                    if (source != MediaRecorder.AudioSource.MIC) Log.w(TAG, "fell back to SDK source=$source")
                     return
                 }
             }

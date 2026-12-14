@@ -19,7 +19,8 @@ internal class MicGain(
 
     fun preamplify(frame: ShortArray) = scale(frame, preGain)
 
-    fun process(frame: ShortArray) {
+    /** [hold]：这一帧主要是对方声音的回声，不拿它调增益（否则残留回声被拉大几十倍）。 */
+    fun process(frame: ShortArray, hold: Boolean = false) {
         if (frame.isEmpty()) return
         var sumSq = 0.0
         var peak = 0
@@ -31,7 +32,7 @@ internal class MicGain(
         val rms = sqrt(sumSq / frame.size)
         // 底噪往下立刻跟，往上每秒约 10%。
         noiseFloor = if (noiseFloor < 0 || rms < noiseFloor) rms else noiseFloor * NOISE_RISE
-        if (rms >= maxOf(MIN_SPEECH_RMS, noiseFloor * SPEECH_OVER_NOISE)) {
+        if (!hold && rms >= maxOf(MIN_SPEECH_RMS, noiseFloor * SPEECH_OVER_NOISE)) {
             val desired = (targetRms / rms).coerceIn(1.0, maxGain)
             // 大声时快降，小声时慢升，免得一个轻字把下一个字放炸。
             gain += (desired - gain) * if (desired < gain) 0.5 else 0.05
